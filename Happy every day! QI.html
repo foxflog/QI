@@ -1,0 +1,1582 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>琪宝生日快乐!!!</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { overflow: hidden; background-color: #000; font-family: 'Arial', sans-serif; user-select: none; }
+        #canvas-container { width: 100vw; height: 100vh; position: absolute; top: 0; left: 0; z-index: 1; }
+        #ui-layer { position: absolute; top: 0; left: 0; width: 100vw; height: 100vh; z-index: 10; pointer-events: none; }
+        #gesture-hint {
+            position: absolute; top: 30px; left: 30px; color: rgba(0, 255, 255, 0.7);
+            font-size: 24px; font-weight: bold; letter-spacing: 2px;
+            text-shadow: 0 0 10px rgba(0, 255, 255, 0.5);
+            display: flex; align-items: center; gap: 10px; transition: opacity 0.5s;
+        }
+        .dot { width: 10px; height: 10px; background: rgba(0,255,255,0.8); border-radius: 50%; box-shadow: 0 0 8px cyan; animation: pulse 1.5s infinite alternate; }
+        @keyframes pulse { from { transform: scale(0.8); opacity: 0.5; } to { transform: scale(1.2); opacity: 1; } }
+        #video-element { display: none; }
+        #loading {
+            position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            color: white; font-size: 20px; z-index: 20; letter-spacing: 4px;
+        }
+
+        /* ======= 新增：水印玻璃窗口样式 ======= */
+        #watermark-window {
+            position: absolute;
+            top: 30px;
+            right: 30px;
+            width: 220px;
+            height: 80px;
+            background: rgba(255, 255, 255, 0.05);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            border-radius: 16px;
+            box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.3);
+            display: flex;
+            align-items: center;
+            padding: 0 20px;
+            z-index: 100;
+            pointer-events: none;
+            overflow: hidden;
+        }
+        #indicator-light {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            background-color: rgba(255, 255, 255, 0.2);
+            box-shadow: 0 0 4px rgba(0,0,0,0.5);
+            margin-right: 15px;
+            transition: all 0.1s ease;
+            flex-shrink: 0;
+        }
+        #indicator-light.active {
+            background-color: #00ffcc;
+            box-shadow: 0 0 10px #00ffcc, 0 0 20px #00ffcc;
+        }
+        #text-carousel {
+            position: relative;
+            flex-grow: 1;
+            height: 30px;
+        }
+        .carousel-item {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            color: #ffffff;
+            font-size: 22px;
+            font-weight: bold;
+            letter-spacing: 2px;
+            display: flex;
+            align-items: center;
+            opacity: 0;
+            transform: translateY(15px);
+            transition: all 0.5s cubic-bezier(0.25, 1, 0.5, 1);
+        }
+        .carousel-item.active {
+            opacity: 1;
+            transform: translateY(0);
+        }
+        .carousel-item.exit {
+            opacity: 0;
+            transform: translateY(-15px);
+        }
+        #watermark-sub {
+            position: absolute;
+            bottom: 8px;
+            right: 15px;
+            color: rgba(255, 255, 255, 0.4);
+            font-size: 11px;
+            letter-spacing: 1px;
+        }
+        
+        /* 全屏按钮样式 */
+        #fullscreen-btn {
+            position: absolute;
+            top: 8px;
+            right: 10px;
+            width: 18px;
+            height: 18px;
+            cursor: pointer;
+            opacity: 0.5;
+            transition: opacity 0.2s ease;
+            pointer-events: auto; /* 覆盖父级的 none，使其可点击 */
+            z-index: 101;
+        }
+        #fullscreen-btn:hover {
+            opacity: 1;
+        }
+        #fullscreen-btn svg {
+            width: 100%;
+            height: 100%;
+        }
+        /* ==================================== */
+
+    </style>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+    <script type="importmap">
+    {
+        "imports": {
+            "three": "https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.module.js",
+            "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.149.0/examples/jsm/"
+        }
+    }
+    </script>
+</head>
+<body>
+    <div id="loading">INITIALIZING UNIVERSE...</div>
+    <div id="canvas-container"></div>
+    <div id="ui-layer">
+        <div id="gesture-hint"><div class="dot"></div> GESTURE READY</div>
+        
+        <!-- ======= 新增：水印玻璃窗口 ======= -->
+        <div id="watermark-window">
+            <!-- 全屏按钮 (四角图标) -->
+            <div id="fullscreen-btn" title="全屏/退出全屏">
+                <svg viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"></path>
+                </svg>
+            </div>
+
+            <div id="indicator-light"></div>
+            <div id="text-carousel">
+                <div class="carousel-item active">生日快乐!</div>
+                <div class="carousel-item">天天开心!</div>
+                <div class="carousel-item">长命百岁!</div>
+                <div class="carousel-item">我喜欢你!</div>
+                <div class="carousel-item">诸事顺遂!</div>
+                <div class="carousel-item">daisukidayo!</div>
+            </div>
+            <div id="watermark-sub">伍紫琪专属</div>
+        </div>
+        <!-- ================================== -->
+
+    </div>
+    <video id="video-element" autoplay playsinline></video>
+
+    <!-- ======= 隐藏的双轨音频标签 ======= -->
+    <audio id="soft-bgm" src="soft_bgm.mp3" preload="auto" loop></audio>
+    <audio id="glass-bgm" src="glass.mp3" preload="auto" loop></audio>
+    <!-- ================================== -->
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+        import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+        import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+        import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+        import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+        import { FXAAShader } from 'three/addons/shaders/FXAAShader.js';
+
+        // ======= 新增：水印指示灯、文字轮播及全屏控制逻辑 =======
+        let lightTimer = null;
+        function triggerIndicator() {
+            const light = document.getElementById('indicator-light');
+            if (light) {
+                light.classList.add('active');
+                clearTimeout(lightTimer);
+                lightTimer = setTimeout(() => {
+                    light.classList.remove('active');
+                }, 200); // 指示灯亮起时长
+            }
+        }
+
+        function initWatermarkCarousel() {
+            const items = document.querySelectorAll('.carousel-item');
+            let currentIndex = 0;
+            setInterval(() => {
+                const prevIndex = currentIndex;
+                currentIndex = (currentIndex + 1) % items.length;
+
+                items[prevIndex].classList.remove('active');
+                items[prevIndex].classList.add('exit');
+
+                items[currentIndex].classList.remove('exit');
+                void items[currentIndex].offsetWidth; // 触发重绘以实现平滑移入
+                items[currentIndex].classList.add('active');
+            }, 3000); // 每3秒轮播一次
+        }
+        initWatermarkCarousel();
+
+        // 监听鼠标和键盘点击以触发指示灯
+        window.addEventListener('keydown', triggerIndicator);
+        window.addEventListener('mousedown', triggerIndicator);
+
+        // 全屏切换逻辑
+        const fullscreenBtn = document.getElementById('fullscreen-btn');
+        fullscreenBtn.addEventListener('click', () => {
+            if (!document.fullscreenElement) {
+                document.documentElement.requestFullscreen().catch(err => {
+                    console.log(`Error attempting to enable fullscreen: ${err.message}`);
+                });
+            } else {
+                if (document.exitFullscreen) {
+                    document.exitFullscreen();
+                }
+            }
+        });
+
+        // 监听 ESC 键显式退出全屏（浏览器原生支持，双重保险）
+        window.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && document.fullscreenElement) {
+                if (document.exitFullscreen) {
+                    document.exitFullscreen();
+                }
+            }
+        });
+        // ==================================================
+
+
+        const SHADERS = {
+            particleVert: `
+                uniform float uTime;
+                uniform float uTransition;
+                uniform float uCollapse;
+                uniform float uExplode;
+                
+                // === Birthday Cake Exit Transition ===
+                uniform float uState4Exit; 
+                // ==========================================
+                
+                // === Scene 3 to Scene 4 Text Transition ===
+                uniform float uTextPulse;
+                uniform float uIsTextPhase;
+                // ==========================================
+                
+                attribute vec3 targetPos;
+                attribute vec3 targetColor;
+                attribute vec3 color;
+                attribute float pSize;
+                attribute vec4 randoms;
+                
+                varying vec3 vColor;
+                
+                vec3 mod289(vec3 x) { return x - floor(x * (1.0 / 289.0)) * 289.0; }
+                vec4 mod289(vec4 x) { return x - floor(x * (1.0 / 289.0)) * 289.0; }
+                vec4 permute(vec4 x) { return mod289(((x*34.0)+1.0)*x); }
+                vec4 taylorInvSqrt(vec4 r) { return 1.79284291400159 - 0.85373472095314 * r; }
+                
+                float snoise(vec3 v) {
+                    const vec2 C = vec2(1.0/6.0, 1.0/3.0);
+                    const vec4 D = vec4(0.0, 0.5, 1.0, 2.0);
+                    vec3 i  = floor(v + dot(v, C.yyy));
+                    vec3 x0 = v - i + dot(i, C.xxx);
+                    vec3 g = step(x0.yzx, x0.xyz);
+                    vec3 l = 1.0 - g;
+                    vec3 i1 = min(g.xyz, l.zxy);
+                    vec3 i2 = max(g.xyz, l.zxy);
+                    vec3 x1 = x0 - i1 + C.xxx;
+                    vec3 x2 = x0 - i2 + C.yyy;
+                    vec3 x3 = x0 - D.yyy;
+                    i = mod289(i);
+                    vec4 p = permute(permute(permute(i.z + vec4(0.0, i1.z, i2.z, 1.0)) + i.y + vec4(0.0, i1.y, i2.y, 1.0)) + i.x + vec4(0.0, i1.x, i2.x, 1.0));
+                    float n_ = 0.142857142857;
+                    vec3  ns = n_ * D.wyz - D.xzx;
+                    vec4 j = p - 49.0 * floor(p * ns.z * ns.z);
+                    vec4 x_ = floor(j * ns.z);
+                    vec4 y_ = floor(j - 7.0 * x_);
+                    vec4 x = x_ *ns.x + ns.yyyy;
+                    vec4 y = y_ *ns.x + ns.yyyy;
+                    vec4 h = 1.0 - abs(x) - abs(y);
+                    vec4 b0 = vec4(x.xy, y.xy);
+                    vec4 b1 = vec4(x.zw, y.zw);
+                    vec4 s0 = floor(b0)*2.0 + 1.0;
+                    vec4 s1 = floor(b1)*2.0 + 1.0;
+                    vec4 sh = -step(h, vec4(0.0));
+                    vec4 a0 = b0.xzyw + s0.xzyw*sh.xxyy;
+                    vec4 a1 = b1.xzyw + s1.xzyw*sh.zzww;
+                    vec3 p0 = vec3(a0.xy, h.x);
+                    vec3 p1 = vec3(a0.zw, h.y);
+                    vec3 p2 = vec3(a1.xy, h.z);
+                    vec3 p3 = vec3(a1.zw, h.w);
+                    vec4 norm = taylorInvSqrt(vec4(dot(p0,p0), dot(p1,p1), dot(p2, p2), dot(p3,p3)));
+                    p0 *= norm.x; p1 *= norm.y; p2 *= norm.z; p3 *= norm.w;
+                    vec4 m = max(0.6 - vec4(dot(x0,x0), dot(x1,x1), dot(x2,x2), dot(x3,x3)), 0.0);
+                    m = m * m; return 42.0 * dot(m*m, vec4(dot(p0,x0), dot(p1,x1), dot(p2,x2), dot(p3,x3)));
+                }
+
+                vec3 snoiseVec3( vec3 x ){
+                    float s  = snoise(vec3( x ));
+                    float s1 = snoise(vec3( x.y - 19.1 , x.z + 33.4 , x.x + 47.2 ));
+                    float s2 = snoise(vec3( x.z + 74.2 , x.x - 124.5 , x.y + 99.4 ));
+                    return vec3( s , s1 , s2 );
+                }
+
+                vec3 curlNoise(vec3 p) {
+                    const float e = 0.1;
+                    vec3 dx = vec3(e, 0.0, 0.0); vec3 dy = vec3(0.0, e, 0.0); vec3 dz = vec3(0.0, 0.0, e);
+                    vec3 p_x0 = snoiseVec3(p - dx); vec3 p_x1 = snoiseVec3(p + dx);
+                    vec3 p_y0 = snoiseVec3(p - dy); vec3 p_y1 = snoiseVec3(p + dy);
+                    vec3 p_z0 = snoiseVec3(p - dz); vec3 p_z1 = snoiseVec3(p + dz);
+                    float x = p_y1.z - p_y0.z - p_z1.y + p_z0.y;
+                    float y = p_z1.x - p_z0.x - p_x1.z + p_x0.z;
+                    float z = p_x1.y - p_x0.y - p_y1.x + p_y0.x;
+                    return normalize(vec3(x, y, z) * (1.0 / (2.0 * e)));
+                }
+
+                void main() {
+                    // 对于文字转场阶段，我们现在直接通过 uTransition 实现粒子平滑汇聚
+                    vec3 currentPos = mix(position, targetPos, uTransition);
+                    vColor = mix(color, targetColor, uTransition);
+                    float currentSize = pSize;
+                    
+                    // === Scene 3 to Scene 4 Text Transition ===
+                    // 文字完全汇聚后的轻柔强化呼吸发光阶段
+                    if (uTextPulse > 0.0) {
+                        currentPos += normalize(targetPos + vec3(0.01)) * sin(uTime * 3.0 + randoms.x * 2.0) * 1.2 * uTextPulse;
+                        currentSize *= (1.0 + 0.2 * uTextPulse);
+                        vColor += vec3(0.1, 0.3, 0.4) * uTextPulse;
+                    }
+                    // ==========================================
+                    
+                    float noiseScale = randoms.x * 1.0; 
+                    float speed = randoms.y * 0.3;
+                    
+                    // 文字显现和定格期间，屏蔽干扰视线的空间噪声（保证文字清晰可读完全展现）
+                    if (uState4Exit == 0.0 && uIsTextPhase == 0.0) {
+                        if (randoms.w > 1.5) {
+                            currentPos.x += sin(uTime * 5.0 + currentPos.y) * 0.5;
+                            currentPos.z += cos(uTime * 4.0 + currentPos.y) * 0.5;
+                            currentPos.y += mod(uTime * 10.0 + randoms.z * 10.0, 5.0);
+                        } else {
+                            vec3 noise = curlNoise(currentPos * 0.1 + uTime * speed);
+                            currentPos += noise * noiseScale;
+                        }
+                    }
+
+                    if (uState4Exit > 0.0) {
+                        float exitTime = uState4Exit;
+                        
+                        if (randoms.w > 1.5) {
+                            float fp = clamp(exitTime / 1.2, 0.0, 1.0);
+                            currentPos.y += exitTime * 12.0 * (randoms.x + 0.5);
+                            currentPos.x += sin(exitTime * 4.0 + randoms.y * 10.0) * 2.5;
+                            currentPos.z += cos(exitTime * 3.0 + randoms.z * 10.0) * 2.5;
+                            currentSize *= (1.0 - fp * 0.85); 
+                            
+                            vec3 brightOrange = vec3(1.0, 0.6, 0.1);
+                            vec3 darkRed = vec3(0.6, 0.05, 0.0);
+                            vec3 smoke = vec3(0.05, 0.05, 0.05);
+                            vec3 targetC = mix(brightOrange, darkRed, smoothstep(0.0, 0.4, fp));
+                            targetC = mix(targetC, smoke, smoothstep(0.4, 0.9, fp));
+                            
+                            vColor = mix(vColor, targetC, fp);
+                            vColor *= (1.0 - smoothstep(0.8, 1.0, fp));
+                        }
+                        
+                        if (exitTime > 1.2 && randoms.w <= 1.5) {
+                            float bp = clamp((exitTime - 1.2) / 3.8, 0.0, 1.0);
+                            float vib = smoothstep(0.0, 0.15, bp) * smoothstep(0.3, 0.15, bp);
+                            currentPos += sin(uTime * 60.0 + randoms.xyz * 100.0) * vib * 1.5;
+                            
+                            float tearFactor = snoise(currentPos * 0.01) * 0.5 + 0.5; 
+                            vec3 outwardDir = normalize(currentPos * vec3(1.0, 0.4, 1.0) + vec3(0.0, 5.0, 0.0)); 
+                            float explodeP = pow(bp, 2.5); 
+                            
+                            float explosiveForce = explodeP * (200.0 + randoms.y * 300.0 + tearFactor * 150.0);
+                            vec3 curlV = curlNoise(currentPos * 0.03 + uTime * 0.3) * (bp * 150.0);
+                            
+                            if (randoms.w < 0.5) {
+                                explosiveForce *= 1.8;
+                                curlV *= 1.5;
+                            }
+                            
+                            currentPos += outwardDir * explosiveForce + curlV;
+                            
+                            float dist = length(currentPos);
+                            float distFade = 1.0 - clamp((dist - 70.0) / 250.0, 0.0, 1.0);
+                            
+                            float trailGlow = (sin(randoms.x * 50.0 + uTime * 15.0) * 0.5 + 0.5) * explodeP * 3.0;
+                            currentSize *= mix(1.0 + trailGlow, 0.0, bp); 
+                            
+                            vColor *= distFade * (1.0 - smoothstep(0.6, 1.0, bp));
+                        }
+                    }
+
+                    currentPos = mix(currentPos, vec3(0.0, 0.0, 0.0), uCollapse);
+                    
+                    if (uExplode > 0.0) {
+                        vec3 dir = normalize(randoms.xyz - 0.5);
+                        float dist = fract(uTime * 2.0 + randoms.x) * 200.0 * uExplode;
+                        currentPos += dir * dist;
+                    }
+
+                    vec4 mvPosition = modelViewMatrix * vec4(currentPos, 1.0);
+                    gl_PointSize = currentSize * (250.0 / -mvPosition.z);
+                    gl_Position = projectionMatrix * mvPosition;
+                }
+            `,
+            particleFrag: `
+                varying vec3 vColor;
+                void main() {
+                    float dist = length(gl_PointCoord - vec2(0.5));
+                    if (dist > 0.5) discard;
+                    float alpha = smoothstep(0.5, 0.2, dist);
+                    gl_FragColor = vec4(vColor, alpha * 0.9);
+                }
+            `
+        };
+
+        class Config {
+            static PARTICLES = 60000; 
+            static STATES = { S0: 0, S1: 1, S2: 2, S3: 3, S4: 4, S5: 5 };
+            static TIMEOUT_NORMAL = 30000;
+            static TIMEOUT_FINAL = 52000;
+        }
+
+        class Utils {
+            static randomColor(baseColor, variance) {
+                const c = new THREE.Color(baseColor);
+                c.r += (Math.random() - 0.5) * variance;
+                c.g += (Math.random() - 0.5) * variance;
+                c.b += (Math.random() - 0.5) * variance;
+                return c;
+            }
+            static randomSpherePoint(radius) {
+                const u = Math.random();
+                const v = Math.random();
+                const theta = 2 * Math.PI * u;
+                const phi = Math.acos(2 * v - 1);
+                const x = radius * Math.sin(phi) * Math.cos(theta);
+                const y = radius * Math.sin(phi) * Math.sin(theta);
+                const z = radius * Math.cos(phi);
+                return new THREE.Vector3(x, y, z);
+            }
+            static getTextPoints(text, density = 4) {
+                const canvas = document.createElement('canvas');
+                canvas.width = 512; canvas.height = 512;
+                const ctx = canvas.getContext('2d');
+                ctx.fillStyle = '#000'; ctx.fillRect(0,0,512,512);
+                ctx.fillStyle = '#fff';
+                ctx.font = 'bold 450px Arial';
+                ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+                ctx.fillText(text, 256, 256);
+                const imgData = ctx.getImageData(0,0,512,512).data;
+                const points = [];
+                for(let y=0; y<512; y+=density) {
+                    for(let x=0; x<512; x+=density) {
+                        if(imgData[(y*512+x)*4] > 128) {
+                            points.push(new THREE.Vector3((x - 256)*0.2, -(y - 256)*0.2, (Math.random()-0.5)*10));
+                        }
+                    }
+                }
+                return points;
+            }
+        }
+
+        class ShapeGenerator {
+            // === Scene 3 to Scene 4 Text Transition ===
+            static generateTransitionText() {
+                const canvas = document.createElement('canvas');
+                canvas.width = 1024; canvas.height = 512;
+                const ctx = canvas.getContext('2d');
+                ctx.fillStyle = '#000'; ctx.fillRect(0,0,1024,512);
+
+                ctx.fillStyle = '#fff';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+
+                // 核心排版：严格居中三行文字
+                ctx.font = 'bold 80px Arial';
+                ctx.fillText('Dear 琪', 512, 140);
+                
+                ctx.font = 'bold 100px Arial';
+                ctx.fillText('生日快乐 ! ! !', 512, 256);
+
+                ctx.font = 'bold 60px Arial';
+                // 微调第三行X坐标为文字预留出右侧笑脸的空间，保持整体视觉居中
+                ctx.fillText('要天天开心哦', 460, 372);
+
+                // 在第三行文字末尾同一层级精细绘制粒子笑脸
+                const fx = 750, fy = 372;
+                ctx.lineWidth = 6;
+                ctx.strokeStyle = '#fff';
+                ctx.fillStyle = '#fff';
+                ctx.beginPath(); ctx.arc(fx, fy, 32, 0, Math.PI * 2); ctx.stroke(); // 脸部轮廓
+                ctx.beginPath(); ctx.arc(fx - 12, fy - 8, 4.5, 0, Math.PI*2); ctx.fill(); // 左眼
+                ctx.beginPath(); ctx.arc(fx + 12, fy - 8, 4.5, 0, Math.PI*2); ctx.fill(); // 右眼
+                ctx.beginPath(); ctx.arc(fx, fy + 4, 18, 0.15*Math.PI, 0.85*Math.PI); ctx.stroke(); // 笑容弧线
+
+                const imgData = ctx.getImageData(0,0,1024,512).data;
+                const pointsData = [];
+                
+                for(let y=0; y<512; y+=3) {
+                    for(let x=0; x<1024; x+=3) {
+                        if(imgData[(y*1024+x)*4] > 128) {
+                            pointsData.push({
+                                p: new THREE.Vector3((x - 512)*0.22, -(y - 256)*0.22, (Math.random()-0.5)*1.5),
+                                c: Utils.randomColor(0x88eeff, 0.2) // 科幻青蓝底色
+                            });
+                        }
+                    }
+                }
+                
+                const totalTextPts = pointsData.length;
+                let points = [];
+                let colors = [];
+                
+                for(let i=0; i<Config.PARTICLES; i++) {
+                    // 保障所有文字点位都被分配，充分且完整地覆盖所有字符形状
+                    if (i < totalTextPts * 3) { 
+                        let src = pointsData[i % totalTextPts];
+                        points.push(new THREE.Vector3(src.p.x + (Math.random()-0.5)*1.0, src.p.y + (Math.random()-0.5)*1.0, src.p.z + (Math.random()-0.5)*2.0));
+                        colors.push(src.c);
+                    } else {
+                        // 多余粒子退居背景深空
+                        points.push(Utils.randomSpherePoint(250 + Math.random()*200));
+                        colors.push(Utils.randomColor(0x1a2a3a, 0.1));
+                    }
+                }
+                return { points, colors };
+            }
+            // ==========================================
+
+            static generate(state) {
+                let points = [];
+                let colors = [];
+                let total = Config.PARTICLES;
+                
+                if (state === 0) {
+                    for(let i=0; i<total; i++) {
+                        let p = Utils.randomSpherePoint(150 + Math.random()*250);
+                        points.push(p);
+                        colors.push(Utils.randomColor(0x334455, 0.1)); 
+                    }
+                } 
+                else if (state >= 1 && state <= 3) {
+                    let numPts = Utils.getTextPoints(state.toString(), 3);
+                    let baseColor = 0xcccccc; 
+                    
+                    for(let i=0; i<total; i++) {
+                        if (i < numPts.length * 5) { 
+                            let source = numPts[i % numPts.length];
+                            points.push(new THREE.Vector3(source.x + (Math.random()-0.5)*1.5, source.y + (Math.random()-0.5)*1.5, source.z + (Math.random()-0.5)*3));
+                            colors.push(Utils.randomColor(baseColor, 0.1));
+                        } else {
+                            let p = Utils.randomSpherePoint(200 + Math.random()*200);
+                            points.push(p);
+                            colors.push(Utils.randomColor(0x1a202c, 0.05)); 
+                        }
+                    }
+                }
+                else if (state === 4) {
+                    const generateSharpCylinder = (radius, yMin, yMax, baseColor, aoColor, numPoints) => {
+                        let pts = [];
+                        let cls = [];
+                        for (let k = 0; k < numPoints; k++) {
+                            let p = new THREE.Vector3();
+                            let c = new THREE.Color();
+                            let rand = Math.random();
+                            if (rand < 0.45) { 
+                                let a = Math.random() * Math.PI * 2;
+                                let y = yMin + Math.random() * (yMax - yMin);
+                                p.set(radius * Math.cos(a), y, radius * Math.sin(a));
+                                c.copy(Utils.randomColor(baseColor, 0.03)).multiplyScalar(0.55);
+                            } else if (rand < 0.75) { 
+                                let r = Math.sqrt(Math.random()) * radius;
+                                let a = Math.random() * Math.PI * 2;
+                                p.set(r * Math.cos(a), yMax, r * Math.sin(a));
+                                c.copy(Utils.randomColor(baseColor, 0.03)).multiplyScalar(0.35);
+                            } else { 
+                                let r = Math.sqrt(Math.random()) * radius * 0.92;
+                                let a = Math.random() * Math.PI * 2;
+                                let y = yMin + Math.random() * (yMax - yMin);
+                                p.set(r * Math.cos(a), y, r * Math.sin(a));
+                                c.copy(Utils.randomColor(aoColor, 0.08)).multiplyScalar(0.12); 
+                            }
+                            pts.push(p);
+                            cls.push(c);
+                        }
+                        return { pts, cls };
+                    };
+
+                    let t1 = generateSharpCylinder(37.5, -22.5, -7.5, 0xa1b2c4, 0x222d3d, 15000);
+                    points.push(...t1.pts); colors.push(...t1.cls);
+
+                    let t2 = generateSharpCylinder(27.0, -7.5, 7.5, 0x93a4b5, 0x141c29, 12000);
+                    points.push(...t2.pts); colors.push(...t2.cls);
+
+                    let t3 = generateSharpCylinder(18.0, 7.5, 22.5, 0xa1b2c4, 0x0a101d, 10000);
+                    points.push(...t3.pts); colors.push(...t3.cls);
+
+                    let candle = generateSharpCylinder(3.375, 22.5, 40.5, 0xb8c5d6, 0x516075, 2500);
+                    points.push(...candle.pts); colors.push(...candle.cls);
+
+                    for (let k = 0; k < 2500; k++) {
+                        let p = new THREE.Vector3();
+                        let c = new THREE.Color();
+                        if (k < 1000) { 
+                            let y = 40.5 + Math.random() * 9.0;
+                            let t = (y - 40.5) / 9.0;
+                            let r = (1.0 - t) * 0.75 * Math.random();
+                            let a = Math.random() * Math.PI * 2;
+                            p.set(r * Math.cos(a), y, r * Math.sin(a));
+                            c.setRGB(0.65, 0.65, 0.65); 
+                        } else { 
+                            let y = 40.5 + Math.random() * 13.5;
+                            let t = (y - 40.5) / 13.5;
+                            let maxR = (1.0 - t) * 2.25;
+                            let r = maxR * Math.sqrt(Math.random());
+                            let a = Math.random() * Math.PI * 2;
+                            p.set(r * Math.cos(a), y, r * Math.sin(a));
+                            let gold = new THREE.Color(0xffaa00);
+                            let red = new THREE.Color(0xff2200);
+                            c.copy(gold).lerp(red, t).multiplyScalar(0.5);
+                        }
+                        points.push(p);
+                        colors.push(c);
+                    }
+
+                    for (let k = 0; k < 10000; k++) {
+                        let R, Y, theta;
+                        let c = new THREE.Color();
+                        if (k < 3000) { 
+                            R = 48 * 1.5;
+                            Y = -5 * 1.5;
+                            theta = Math.random() * Math.PI * 2;
+                            c.setHex(0x8a99ad); 
+                        } else if (k < 6000) { 
+                            R = 58 * 1.5;
+                            Y = 5 * 1.5;
+                            theta = Math.random() * Math.PI * 2;
+                            c.setHex(0x56a394); 
+                        } else if (k < 9000) { 
+                            R = 68 * 1.5;
+                            Y = 15 * 1.5;
+                            theta = Math.random() * Math.PI * 2;
+                            c.setHex(0x7b8899); 
+                        } else { 
+                            R = (40 + Math.random() * 40) * 1.5;
+                            Y = (-25 + Math.random() * 50) * 1.5;
+                            theta = Math.random() * Math.PI * 2;
+                            c.setHex(Math.random() > 0.5 ? 0x999999 : 0x1d8a7c); 
+                        }
+                        c.multiplyScalar(0.35); 
+                        points.push(new THREE.Vector3(R, Y, theta)); 
+                        colors.push(c);
+                    }
+
+                    for (let k = 0; k < 4000; k++) {
+                        let R, Y, theta;
+                        let c = new THREE.Color();
+                        if (k < 1500) { 
+                            R = 43; 
+                            theta = Math.random() * Math.PI * 2;
+                            c.setHex(0x55aaff);
+                        } else { 
+                            let arm = k % 5;
+                            let t = Math.random();
+                            R = t * 43;
+                            theta = arm * (Math.PI * 2 / 5) + t * Math.PI * 1.5 + Math.random() * 0.15;
+                            c.setHex(0x88ccff);
+                        }
+                        Y = -23.5; 
+                        c.multiplyScalar(0.25); 
+                        points.push(new THREE.Vector3(R, Y, theta)); 
+                        colors.push(c);
+                    }
+
+                    for (let k = 0; k < 4000; k++) {
+                        let dir = Utils.randomSpherePoint(1.0);
+                        let speed = 25.0 + Math.random() * 35.0;
+                        points.push(dir.multiplyScalar(speed));
+                        colors.push(new THREE.Color(0x000000));
+                    }
+                }
+                else if (state === 5) {
+                    for(let i=0; i<total; i++) {
+                        points.push(Utils.randomSpherePoint(200 + Math.random()*100));
+                        colors.push(new THREE.Color(0x080a0c)); 
+                    }
+                }
+                return { points, colors };
+            }
+        }
+
+        class SceneManager {
+            constructor() {
+                this.scene = new THREE.Scene();
+                this.scene.fog = new THREE.FogExp2(0x010103, 0.0025);
+                
+                this.camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 1, 2000);
+                this.camera.position.set(0, 0, 150);
+
+                this.renderer = new THREE.WebGLRenderer({ powerPreference: "high-performance", antialias: false });
+                this.renderer.setSize(window.innerWidth, window.innerHeight);
+                this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+                this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+                this.renderer.outputEncoding = THREE.sRGBEncoding;
+                document.getElementById('canvas-container').appendChild(this.renderer.domElement);
+
+                this.controls = new OrbitControls(this.camera, this.renderer.domElement);
+                this.controls.enableDamping = true;
+                this.controls.dampingFactor = 0.05;
+                this.controls.enabled = false; 
+
+                this.setupPostProcessing();
+                window.addEventListener('resize', this.onResize.bind(this));
+            }
+
+            setupPostProcessing() {
+                this.composer = new EffectComposer(this.renderer);
+                const renderPass = new RenderPass(this.scene, this.camera);
+                this.composer.addPass(renderPass);
+
+                const bloomPass = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.4, 0.2, 0.8);
+                this.composer.addPass(bloomPass);
+
+                const fxaaPass = new ShaderPass(FXAAShader);
+                const pixelRatio = this.renderer.getPixelRatio();
+                fxaaPass.material.uniforms['resolution'].value.x = 1 / (window.innerWidth * pixelRatio);
+                fxaaPass.material.uniforms['resolution'].value.y = 1 / (window.innerHeight * pixelRatio);
+                this.composer.addPass(fxaaPass);
+            }
+
+            onResize() {
+                this.camera.aspect = window.innerWidth / window.innerHeight;
+                this.camera.updateProjectionMatrix();
+                this.renderer.setSize(window.innerWidth, window.innerHeight);
+                this.composer.setSize(window.innerWidth, window.innerHeight);
+            }
+
+            render() {
+                this.controls.update();
+                this.composer.render();
+            }
+        }
+
+        class ParticleSystem {
+            constructor(scene) {
+                this.geometry = new THREE.BufferGeometry();
+                const total = Config.PARTICLES;
+                
+                this.positions = new Float32Array(total * 3);
+                this.targetPositions = new Float32Array(total * 3);
+                this.colors = new Float32Array(total * 3);
+                this.targetColors = new Float32Array(total * 3);
+                this.sizes = new Float32Array(total);
+                this.randoms = new Float32Array(total * 4);
+
+                this.shapes = [];
+                for(let i=0; i<=5; i++) {
+                    this.shapes.push(ShapeGenerator.generate(i));
+                }
+
+                this.cakeRotationAngle = 0;
+
+                this.fireworks = [];
+                for (let f = 0; f < 8; f++) { 
+                    this.fireworks.push({
+                        center: new THREE.Vector3(),
+                        color: new THREE.Color(),
+                        age: 999.0, 
+                        lifetime: 2.0,
+                        idleTime: 1.0 
+                    });
+                }
+
+                const s0 = this.shapes[0];
+                for(let i=0; i<total; i++) {
+                    this.positions[i*3] = s0.points[i].x;
+                    this.positions[i*3+1] = s0.points[i].y;
+                    this.positions[i*3+2] = s0.points[i].z;
+                    
+                    this.targetPositions[i*3] = s0.points[i].x;
+                    this.targetPositions[i*3+1] = s0.points[i].y;
+                    this.targetPositions[i*3+2] = s0.points[i].z;
+                    
+                    this.colors[i*3] = s0.colors[i].r;
+                    this.colors[i*3+1] = s0.colors[i].g;
+                    this.colors[i*3+2] = s0.colors[i].b;
+                    
+                    this.targetColors[i*3] = s0.colors[i].r;
+                    this.targetColors[i*3+1] = s0.colors[i].g;
+                    this.targetColors[i*3+2] = s0.colors[i].b;
+                    
+                    this.sizes[i] = Math.random() * 2.0 + 1.0; 
+                    
+                    this.randoms[i*4] = Math.random();
+                    this.randoms[i*4+1] = Math.random();
+                    this.randoms[i*4+2] = Math.random();
+                    
+                    if (i >= 37000 && i < 39500) {
+                        this.randoms[i*4+3] = 1.0; 
+                    } else if (i >= 39500 && i < 42000) {
+                        this.randoms[i*4+3] = 2.0; 
+                    } else if (i < 37000) {
+                        this.randoms[i*4+3] = 1.0; 
+                    } else {
+                        this.randoms[i*4+3] = 0.0; 
+                    }
+                }
+
+                this.geometry.setAttribute('position', new THREE.BufferAttribute(this.positions, 3));
+                this.geometry.setAttribute('targetPos', new THREE.BufferAttribute(this.targetPositions, 3));
+                this.geometry.setAttribute('color', new THREE.BufferAttribute(this.colors, 3));
+                this.geometry.setAttribute('targetColor', new THREE.BufferAttribute(this.targetColors, 3));
+                this.geometry.setAttribute('pSize', new THREE.BufferAttribute(this.sizes, 1));
+                this.geometry.setAttribute('randoms', new THREE.BufferAttribute(this.randoms, 4));
+
+                this.material = new THREE.ShaderMaterial({
+                    uniforms: {
+                        uTime: { value: 0 },
+                        uTransition: { value: 0 },
+                        uCollapse: { value: 0 },
+                        uExplode: { value: 0 },
+                        uState4Exit: { value: 0.0 },
+                        // === Scene 3 to Scene 4 Text Transition ===
+                        uTextPulse: { value: 0.0 },
+                        uIsTextPhase: { value: 0.0 }
+                        // ==========================================
+                    },
+                    vertexShader: SHADERS.particleVert,
+                    fragmentShader: SHADERS.particleFrag,
+                    transparent: true,
+                    blending: THREE.AdditiveBlending,
+                    depthWrite: false
+                });
+
+                this.points = new THREE.Points(this.geometry, this.material);
+                scene.add(this.points);
+
+                this.transitioning = false;
+                this.transitionProgress = 0;
+            }
+
+            // === Scene 3 to Scene 4 Text Transition ===
+            bakeCurrentState() {
+                const total = Config.PARTICLES;
+                const currentPosAttr = this.geometry.attributes.position.array;
+                const targetPosAttr = this.geometry.attributes.targetPos.array;
+                const currentColorAttr = this.geometry.attributes.color.array;
+                const targetColorAttr = this.geometry.attributes.targetColor.array;
+                
+                const uT = this.material.uniforms.uTransition.value;
+
+                for(let i=0; i<total; i++) {
+                    let px = currentPosAttr[i*3], py = currentPosAttr[i*3+1], pz = currentPosAttr[i*3+2];
+                    let tx = targetPosAttr[i*3], ty = targetPosAttr[i*3+1], tz = targetPosAttr[i*3+2];
+                    let cr = currentColorAttr[i*3], cg = currentColorAttr[i*3+1], cb = currentColorAttr[i*3+2];
+                    let tcr = targetColorAttr[i*3], tcg = targetColorAttr[i*3+1], tcb = targetColorAttr[i*3+2];
+                    
+                    px = px*(1-uT) + tx*uT; py = py*(1-uT) + ty*uT; pz = pz*(1-uT) + tz*uT;
+                    cr = cr*(1-uT) + tcr*uT; cg = cg*(1-uT) + tcg*uT; cb = cb*(1-uT) + tcb*uT;
+                    
+                    currentPosAttr[i*3] = px; currentPosAttr[i*3+1] = py; currentPosAttr[i*3+2] = pz;
+                    currentColorAttr[i*3] = cr; currentColorAttr[i*3+1] = cg; currentColorAttr[i*3+2] = cb;
+                }
+                
+                this.geometry.attributes.position.needsUpdate = true;
+                this.geometry.attributes.color.needsUpdate = true;
+                this.material.uniforms.uTransition.value = 0;
+                this.material.uniforms.uTextPulse.value = 0;
+            }
+
+            transitionToCustom(targetShape) {
+                this.bakeCurrentState();
+                
+                const targetPosAttr = this.geometry.attributes.targetPos.array;
+                const targetColorAttr = this.geometry.attributes.targetColor.array;
+                
+                for(let i=0; i<Config.PARTICLES; i++) {
+                    targetPosAttr[i*3] = targetShape.points[i].x;
+                    targetPosAttr[i*3+1] = targetShape.points[i].y;
+                    targetPosAttr[i*3+2] = targetShape.points[i].z;
+                    
+                    targetColorAttr[i*3] = targetShape.colors[i].r;
+                    targetColorAttr[i*3+1] = targetShape.colors[i].g;
+                    targetColorAttr[i*3+2] = targetShape.colors[i].b;
+                }
+
+                this.geometry.attributes.targetPos.needsUpdate = true;
+                this.geometry.attributes.targetColor.needsUpdate = true;
+                this.transitioning = false; 
+            }
+            // ==========================================
+
+            transitionTo(stateIndex, instant = false) {
+                const shape = this.shapes[stateIndex];
+                const total = Config.PARTICLES;
+                
+                const currentPosAttr = this.geometry.attributes.position.array;
+                const targetPosAttr = this.geometry.attributes.targetPos.array;
+                const currentColorAttr = this.geometry.attributes.color.array;
+                const targetColorAttr = this.geometry.attributes.targetColor.array;
+                
+                const uT = this.material.uniforms.uTransition.value;
+
+                for(let i=0; i<total; i++) {
+                    currentPosAttr[i*3] = currentPosAttr[i*3] * (1-uT) + targetPosAttr[i*3] * uT;
+                    currentPosAttr[i*3+1] = currentPosAttr[i*3+1] * (1-uT) + targetPosAttr[i*3+1] * uT;
+                    currentPosAttr[i*3+2] = currentPosAttr[i*3+2] * (1-uT) + targetPosAttr[i*3+2] * uT;
+                    
+                    currentColorAttr[i*3] = currentColorAttr[i*3] * (1-uT) + targetColorAttr[i*3] * uT;
+                    currentColorAttr[i*3+1] = currentColorAttr[i*3+1] * (1-uT) + targetColorAttr[i*3+1] * uT;
+                    currentColorAttr[i*3+2] = currentColorAttr[i*3+2] * (1-uT) + targetColorAttr[i*3+2] * uT;
+
+                    targetPosAttr[i*3] = shape.points[i].x;
+                    targetPosAttr[i*3+1] = shape.points[i].y;
+                    targetPosAttr[i*3+2] = shape.points[i].z;
+                    
+                    targetColorAttr[i*3] = shape.colors[i].r;
+                    targetColorAttr[i*3+1] = shape.colors[i].g;
+                    targetColorAttr[i*3+2] = shape.colors[i].b;
+                }
+
+                this.geometry.attributes.position.needsUpdate = true;
+                this.geometry.attributes.targetPos.needsUpdate = true;
+                this.geometry.attributes.color.needsUpdate = true;
+                this.geometry.attributes.targetColor.needsUpdate = true;
+
+                this.material.uniforms.uTransition.value = 0;
+                this.transitioning = true;
+                this.transitionProgress = 0;
+
+                if (instant) {
+                    this.material.uniforms.uTransition.value = 1;
+                    this.transitioning = false;
+                }
+            }
+
+            update(dt, time) {
+                this.material.uniforms.uTime.value = time;
+                
+                if (window.app && window.app.stateManager && window.app.stateManager.state === 4 && !window.app.stateManager.transitioningTo5) {
+                    this.cakeRotationAngle -= dt * 0.4; 
+                    const cos = Math.cos(this.cakeRotationAngle);
+                    const sin = Math.sin(this.cakeRotationAngle);
+                    
+                    const shape4 = this.shapes[4];
+                    const targetPosAttr = this.geometry.attributes.targetPos.array;
+                    const targetColorAttr = this.geometry.attributes.targetColor.array;
+                    
+                    for (let i = 0; i < 42000; i++) {
+                        const orig = shape4.points[i];
+                        targetPosAttr[i*3] = orig.x * cos + orig.z * sin;
+                        targetPosAttr[i*3+1] = orig.y;
+                        targetPosAttr[i*3+2] = -orig.x * sin + orig.z * cos;
+                    }
+
+                    for (let i = 42000; i < 52000; i++) {
+                        const orig = shape4.points[i];
+                        const R = orig.x;
+                        const Y = orig.y;
+                        const theta = orig.z;
+                        
+                        let speed = 0.5;
+                        let wobble = 0;
+                        
+                        if (i < 45000) { 
+                            speed = -1.2; 
+                        } else if (i < 48000) { 
+                            speed = 0.8;
+                            wobble = Math.sin(time * 2.5 + theta) * 3.5;
+                        } else if (i < 51000) { 
+                            speed = -0.5;
+                            wobble = Math.cos(time * 1.8 + theta) * 5.5;
+                        } else { 
+                            speed = 1.5 + (i % 10) * 0.1;
+                        }
+                        
+                        const angle = theta + time * speed;
+                        targetPosAttr[i*3] = R * Math.cos(angle);
+                        targetPosAttr[i*3+1] = Y + wobble;
+                        targetPosAttr[i*3+2] = R * Math.sin(angle);
+                    }
+
+                    for (let i = 52000; i < 56000; i++) {
+                        const orig = shape4.points[i];
+                        const R = orig.x;
+                        const Y = orig.y;
+                        const theta = orig.z;
+                        
+                        const angle = theta - time * 0.5;
+                        targetPosAttr[i*3] = R * Math.cos(angle);
+                        targetPosAttr[i*3+1] = Y;
+                        targetPosAttr[i*3+2] = R * Math.sin(angle);
+                    }
+
+                    for (let f = 0; f < 8; f++) {
+                        let fw = this.fireworks[f];
+                        fw.age += dt;
+
+                        if (fw.age >= fw.lifetime + fw.idleTime) {
+                            fw.age = 0;
+                            fw.lifetime = 1.2 + Math.random() * 1.3; 
+                            fw.idleTime = fw.lifetime * (1.5 + Math.random() * 1.5); 
+                            const angle = Math.random() * Math.PI * 2;
+                            const radius = 65 + Math.random() * 65; 
+                            fw.center.set(
+                                radius * Math.cos(angle),
+                                -35 + Math.random() * 85,
+                                radius * Math.sin(angle)
+                            );
+                            fw.color.setHSL(Math.random(), 0.9, 0.65);
+                        }
+
+                        const startIndex = 56000 + f * 500;
+                        const endIndex = startIndex + 500;
+                        const t = fw.age / fw.lifetime;
+
+                        if (t > 1.0) {
+                            for (let i = startIndex; i < endIndex; i++) {
+                                targetColorAttr[i*3] = 0.0;
+                                targetColorAttr[i*3+1] = 0.0;
+                                targetColorAttr[i*3+2] = 0.0;
+                            }
+                        } else {
+                            const easeT = 1.0 - Math.pow(1.0 - t, 2.0);
+                            const gravity = -18.0 * t * t; 
+                            const opacity = Math.max(0.0, 1.0 - t); 
+
+                            for (let i = startIndex; i < endIndex; i++) {
+                                const dir = shape4.points[i]; 
+                                
+                                targetPosAttr[i*3] = fw.center.x + dir.x * easeT;
+                                targetPosAttr[i*3+1] = fw.center.y + dir.y * easeT + gravity;
+                                targetPosAttr[i*3+2] = fw.center.z + dir.z * easeT;
+
+                                targetColorAttr[i*3] = fw.color.r * opacity;
+                                targetColorAttr[i*3+1] = fw.color.g * opacity;
+                                targetColorAttr[i*3+2] = fw.color.b * opacity;
+                            }
+                        }
+                    }
+
+                    this.geometry.attributes.targetPos.needsUpdate = true;
+                    this.geometry.attributes.targetColor.needsUpdate = true;
+                }
+
+                if (this.transitioning) {
+                    this.transitionProgress += dt * 0.8; 
+                    if (this.transitionProgress >= 1.0) {
+                        this.transitionProgress = 1.0;
+                        this.transitioning = false;
+                    }
+                    const easeOut = 1 - Math.pow(1 - this.transitionProgress, 3);
+                    this.material.uniforms.uTransition.value = easeOut;
+                }
+            }
+        }
+
+        class CelebrationSystem {
+            constructor(scene) {
+                this.scene = scene;
+                this.active = false;
+                this.hearts = [];
+                this.texts = [];
+                this.group = new THREE.Group();
+                this.scene.add(this.group);
+            }
+
+            init() {
+                if(this.active) return;
+                this.active = true;
+                this.createHearts();
+                this.createTexts();
+            }
+
+            createHearts() {
+                const canvas = document.createElement('canvas');
+                canvas.width = 64; canvas.height = 64;
+                const ctx = canvas.getContext('2d');
+                ctx.fillStyle = '#88ccff'; 
+                ctx.beginPath();
+                ctx.moveTo(32, 15);
+                ctx.bezierCurveTo(32, 12, 28, 0, 15, 0);
+                ctx.bezierCurveTo(0, 0, 0, 22.5, 0, 22.5);
+                ctx.bezierCurveTo(0, 40, 15, 48, 32, 60);
+                ctx.bezierCurveTo(49, 48, 64, 40, 64, 22.5);
+                ctx.bezierCurveTo(64, 22.5, 64, 0, 49, 0);
+                ctx.bezierCurveTo(36, 0, 32, 12, 32, 15);
+                ctx.fill();
+                
+                const texture = new THREE.CanvasTexture(canvas);
+                const mat = new THREE.SpriteMaterial({ map: texture, color: 0xffffff, transparent: true, blending: THREE.AdditiveBlending, opacity: 0.9 });
+                
+                const heartParticleCount = 375; 
+                for(let i=0; i<heartParticleCount; i++) { 
+                    let sprite = new THREE.Sprite(mat);
+                    sprite.position.set((Math.random()-0.5)*300, -100 - Math.random()*200, (Math.random()-0.5)*300);
+                    let scale = Math.random() * 2 + 1;
+                    sprite.scale.set(scale, scale, 1);
+                    sprite.userData = { speedY: (Math.random()*0.4+0.2) * 2, speedX: (Math.random()-0.5)*0.2, ang: Math.random()*Math.PI*2 };
+                    this.group.add(sprite);
+                    this.hearts.push(sprite);
+                }
+            }
+
+            createTexts() {
+                const strings = [
+                    "生日快乐!!!", "要天天开心哦!", "我喜欢你!!!", "小猪猪佩琪", "希望你永远被偏爱",
+                    "记得要好好吃饭哦", "你真的很棒很棒", "要多喝水哦", "要早睡哦", "我一直在",
+                    "你就是全天下最美的!", "仙女姐姐爱上我呗", "你就是一个超级大萌物", "新的一岁要元气满满哦", "祝你快乐,不止生日!",
+                    "最好是多喝热水😜", "daisukidayo!", "Happy Birthday!", "前程似锦!", "每天都很想你哦"
+                ];
+                
+                strings.forEach((str, idx) => {
+                    const canvas = document.createElement('canvas');
+                    canvas.width = 512; canvas.height = 128;
+                    const ctx = canvas.getContext('2d');
+                    ctx.fillStyle = 'rgba(0,0,0,0)'; ctx.fillRect(0,0,512,128);
+                    ctx.shadowColor = '#00ffff'; ctx.shadowBlur = 15; 
+                    ctx.fillStyle = '#ffffff'; ctx.font = 'bold 45px Arial'; 
+                    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+                    ctx.fillText(str, 256, 64);
+                    
+                    const texture = new THREE.CanvasTexture(canvas);
+                    const mat = new THREE.MeshBasicMaterial({ map: texture, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+                    const plane = new THREE.Mesh(new THREE.PlaneGeometry(90, 22.5), mat);
+                    
+                    plane.position.set(
+                        (Math.random()-0.5)*150, 
+                        -100 + Math.random()*200, 
+                        (Math.random()-0.5)*150
+                    );
+                    plane.userData = { speedY: 0.2, ang: Math.random() };
+                    this.group.add(plane);
+                    this.texts.push(plane);
+                });
+            }
+
+            update() {
+                if(!this.active) return;
+                this.hearts.forEach(h => {
+                    h.position.y += h.userData.speedY;
+                    h.position.x += Math.sin(h.userData.ang) * 0.5;
+                    h.userData.ang += 0.02;
+                    if(h.position.y > 200) h.position.y = -200;
+                });
+                
+                const cameraPos = window.app.sceneManager.camera.position;
+                
+                this.texts.forEach(t => {
+                    t.position.y += t.userData.speedY;
+                    t.position.y += Math.sin(t.userData.ang)*0.1;
+                    t.userData.ang += 0.05;
+                    
+                    if(t.position.y > 150) t.position.y = -100;
+                    t.lookAt(cameraPos);
+                });
+            }
+
+            clear() {
+                this.active = false;
+                this.group.clear();
+                this.hearts = [];
+                this.texts = [];
+            }
+        }
+
+        class GestureManager {
+            constructor(onGestureDetected) {
+                this.onGestureDetected = onGestureDetected;
+                this.video = document.getElementById('video-element');
+                this.currentGesture = null;
+                this.gestureStartTime = 0;
+                this.activeGesture = null;
+                this.initMediaPipe();
+            }
+
+            async initMediaPipe() {
+                const hands = new Hands({locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`});
+                hands.setOptions({
+                    maxNumHands: 1,
+                    modelComplexity: 1,
+                    minDetectionConfidence: 0.7,
+                    minTrackingConfidence: 0.7
+                });
+                hands.onResults(this.onResults.bind(this));
+
+                const camera = new Camera(this.video, {
+                    onFrame: async () => { await hands.send({image: this.video}); },
+                    width: 640, height: 480
+                });
+                camera.start().then(() => {
+                    document.getElementById('loading').style.display = 'none';
+                });
+            }
+
+            detectGestureShape(landmarks) {
+                if (!landmarks || landmarks.length < 21) return null;
+
+                const isUp = (tip, pip) => {
+                    if (!landmarks[tip] || !landmarks[pip]) return false;
+                    return landmarks[tip].y < landmarks[pip].y;
+                };
+
+                const idx = isUp(8, 6);
+                const mid = isUp(12, 10);
+                const rng = isUp(16, 14);
+                const pnk = isUp(20, 18);
+
+                let thumbDist = 0;
+                if (landmarks[4] && landmarks[17]) {
+                    thumbDist = Math.hypot(landmarks[4].x - landmarks[17].x, landmarks[4].y - landmarks[17].y);
+                }
+
+                const isFist = !idx && !mid && !rng && !pnk && thumbDist < 0.2;
+
+                if (idx && !mid && !rng && !pnk) return 'A'; 
+                if (idx && mid && !rng && !pnk) return 'B'; 
+                if (idx && mid && rng && !pnk) return 'C'; 
+                if (idx && mid && rng && pnk) return 'D'; 
+                if (isFist) return 'E'; 
+                return null;
+            }
+
+            onResults(results) {
+                if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+                    const gesture = this.detectGestureShape(results.multiHandLandmarks[0]);
+                    
+                    if (gesture !== null) {
+                        window.app.stateManager.resetTimeout(); 
+                        triggerIndicator(); // 检测到手势形状时触发呼吸灯
+                    }
+                    
+                    if (gesture === this.currentGesture && gesture !== null) {
+                        if (Date.now() - this.gestureStartTime > 500) {
+                            if (this.activeGesture !== gesture) {
+                                this.activeGesture = gesture;
+                                this.onGestureDetected(gesture);
+                            }
+                        }
+                    } else {
+                        this.currentGesture = gesture;
+                        this.gestureStartTime = Date.now();
+                        this.activeGesture = null;
+                    }
+                } else {
+                    this.currentGesture = null;
+                    this.activeGesture = null;
+                }
+            }
+        }
+
+        class StateManager {
+            constructor(particleSystem, celebrationSystem, controls) {
+                this.ps = particleSystem;
+                this.cs = celebrationSystem;
+                this.controls = controls;
+                this.state = 0;
+                this.lastInteractTime = Date.now();
+                this.transitioningTo5 = false;
+                
+                // === Scene 3 to Scene 4 Text Transition ===
+                this.transitioning3to4 = false;
+                // ==========================================
+                
+                this.requiredGestures = {
+                    1: 'A', 2: 'B', 3: 'C', 4: 'D', 5: 'E'
+                };
+            }
+
+            resetTimeout() {
+                this.lastInteractTime = Date.now();
+            }
+
+            checkTimeout() {
+                if (this.state === 0 || this.transitioningTo5 || this.transitioning3to4) return;
+                const limit = this.state === 5 ? Config.TIMEOUT_FINAL : Config.TIMEOUT_NORMAL;
+                if (Date.now() - this.lastInteractTime > limit) {
+                    this.resetToStandby();
+                }
+            }
+
+            handleInput(type, gesture = null) {
+                if (this.transitioningTo5 || this.transitioning3to4) return;
+
+                const targetState = this.state + 1;
+                if (targetState > 5) return;
+
+                if (type === 'force' || (type === 'gesture' && gesture === this.requiredGestures[targetState])) {
+                    this.gotoState(targetState);
+                }
+            }
+
+            // ======= 新增：首次物理交互时安全解锁并播放轻柔背景音乐 =======
+            initAudioOnInteraction() {
+                const softBgm = document.getElementById('soft-bgm');
+                if (softBgm && softBgm.paused) {
+                    softBgm.volume = 0.5;
+                    softBgm.play().catch(err => console.log("Soft BGM play failed:", err));
+                }
+            }
+            // ==========================================
+
+            gotoState(newState) {
+                this.resetTimeout();
+                
+                // === 首次启动轻柔背景音乐 ===
+                if (this.state === 0 && newState > 0) {
+                    this.initAudioOnInteraction();
+                }
+                
+                // === Scene 3 to Scene 4 Text Transition ===
+                if (this.state === 3 && newState === 4) {
+                    this.executeState3To4Transition();
+                    return;
+                }
+                // ==========================================
+                
+                if (newState === 5) {
+                    this.executeState5Transition();
+                } else {
+                    this.state = newState;
+                    this.ps.transitionTo(this.state);
+                }
+                this.updateUI();
+            }
+
+            resetToStandby() {
+                this.state = 0;
+                this.transitioningTo5 = false;
+                this.transitioning3to4 = false;
+                this.cs.clear();
+                this.controls.enabled = false;
+                this.controls.reset();
+                window.app.sceneManager.camera.position.set(0, 0, 150);
+                
+                // ======= 暂停并重置所有音轨，复原默认音量 =======
+                const softBgm = document.getElementById('soft-bgm');
+                const glassBgm = document.getElementById('glass-bgm');
+                if (softBgm) {
+                    softBgm.pause();
+                    softBgm.currentTime = 0;
+                    softBgm.volume = 0.5;
+                }
+                if (glassBgm) {
+                    glassBgm.pause();
+                    glassBgm.currentTime = 0;
+                }
+                // ==========================================
+
+                this.ps.transitionTo(0);
+                this.updateUI();
+            }
+
+            // === Scene 3 to Scene 4 Text Transition ===
+            executeState3To4Transition() {
+                this.transitioning3to4 = true;
+                
+                const textShape = ShapeGenerator.generateTransitionText();
+                
+                const scatterShape = { points: [], colors: [] };
+                for(let i=0; i<Config.PARTICLES; i++) {
+                    scatterShape.points.push(Utils.randomSpherePoint(250 + Math.random()*250));
+                    scatterShape.colors.push(Utils.randomColor(0x112233, 0.1));
+                }
+
+                let startTime = Date.now();
+                let phase = 0;
+                
+                // 完全禁用文本显示期间的噪声扰动，以确保文字彻底清晰可读
+                this.ps.material.uniforms.uIsTextPhase.value = 1.0;
+
+                const animate = () => {
+                    let elapsed = Date.now() - startTime;
+                    
+                    if (phase === 0) {
+                        this.ps.transitionToCustom(scatterShape);
+                        phase = 1;
+                    }
+                    
+                    if (phase === 1) {
+                        let p = elapsed / 1000.0;
+                        this.ps.material.uniforms.uTransition.value = 1.0 - Math.pow(1.0 - Math.min(p, 1.0), 3.0); 
+                        
+                        if (elapsed > 1000) {
+                            phase = 2;
+                            startTime = Date.now();
+                            // 预载入文字模型
+                            this.ps.transitionToCustom(textShape);
+                        }
+                    }
+                    
+                    else if (phase === 2) {
+                        // 阶段二：粒子平滑且完整地汇聚形成文字 (0 - 2.0s) -> 替换掉了原本的扫描闪烁特效
+                        let p = elapsed / 2000.0; 
+                        let easeP = 1.0 - Math.pow(1.0 - Math.min(p, 1.0), 4.0); // 使用强吸附感的缓动(Quart Ease Out)
+                        this.ps.material.uniforms.uTransition.value = easeP;
+                        
+                        if (elapsed > 2000) {
+                            phase = 3;
+                            startTime = Date.now();
+                        }
+                    }
+                    
+                    else if (phase === 3) {
+                        // 阶段三：滞留与发光 (0 - 2s) -> 变为轻柔的平滑呼吸呼吸，杜绝刺眼闪烁
+                        let p = elapsed / 2000.0;
+                        this.ps.material.uniforms.uTextPulse.value = Math.sin(p * Math.PI) * 0.3; 
+                        
+                        if (elapsed > 2000) {
+                            phase = 4;
+                            startTime = Date.now();
+                            this.ps.material.uniforms.uTextPulse.value = 0.0;
+                            
+                            const dissolveShape = { points: [], colors: [] };
+                            for(let i=0; i<Config.PARTICLES; i++) {
+                                let dir = Utils.randomSpherePoint(1.0);
+                                dissolveShape.points.push(dir.multiplyScalar(350 + Math.random()*250));
+                                dissolveShape.colors.push(new THREE.Color(0x000000));
+                            }
+                            this.ps.transitionToCustom(dissolveShape);
+                        }
+                    }
+
+                    else if (phase === 4) {
+                        let p = elapsed / 1500.0;
+                        this.ps.material.uniforms.uTransition.value = p * p; 
+                        
+                        if (elapsed > 1500) {
+                            phase = 5;
+                            // 重新开启噪声与动态特效供第四界面生日蛋糕使用
+                            this.ps.material.uniforms.uIsTextPhase.value = 0.0; 
+                            this.ps.transitionTo(4); 
+                            this.state = 4;
+                            this.transitioning3to4 = false;
+
+                            // ======= 核心切歌：优雅地在1.5秒内淡出前置轻音乐，瞬间引爆生日主题曲《玻璃》 =======
+                            const softBgm = document.getElementById('soft-bgm');
+                            const glassBgm = document.getElementById('glass-bgm');
+                            if (softBgm) {
+                                let fadeInterval = setInterval(() => {
+                                    if (softBgm.volume > 0.05) {
+                                        softBgm.volume -= 0.05;
+                                    } else {
+                                        clearInterval(fadeInterval);
+                                        softBgm.pause();
+                                        softBgm.currentTime = 0;
+                                    }
+                                }, 50);
+                            }
+                            if (glassBgm) {
+                                glassBgm.volume = 0.6;
+                                glassBgm.play().catch(err => console.log("Glass BGM play failed:", err));
+                            }
+                            // ==========================================
+
+                            this.updateUI();
+                            return; 
+                        }
+                    }
+
+                    if (this.transitioning3to4) {
+                        requestAnimationFrame(animate);
+                    }
+                };
+                
+                animate();
+            }
+            // ==========================================
+
+            executeState5Transition() {
+                this.transitioningTo5 = true;
+                
+                let startTime = Date.now();
+                const duration = 5000; 
+                const uniformExit = this.ps.material.uniforms.uState4Exit;
+                
+                const startZ = window.app.sceneManager.camera.position.z;
+                const targetZ = startZ - 60; 
+                
+                const animateExit = () => {
+                    let elapsed = Date.now() - startTime;
+                    let p = Math.min(elapsed / duration, 1.0);
+                    
+                    uniformExit.value = elapsed / 1000.0; 
+                    
+                    let easeP = p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2;
+                    window.app.sceneManager.camera.position.z = startZ - (startZ - targetZ) * easeP;
+                    
+                    if (p < 1.0) {
+                        requestAnimationFrame(animateExit);
+                    } else {
+                        uniformExit.value = 0.0;
+                        window.app.sceneManager.camera.position.z = startZ; 
+                        this.ps.transitionTo(5, true); 
+                        this.finalizeState5();
+                    }
+                };
+                requestAnimationFrame(animateExit);
+            }
+
+            finalizeState5() {
+                this.state = 5;
+                this.transitioningTo5 = false;
+                this.controls.enabled = true;
+                this.controls.minDistance = 50;
+                this.controls.maxDistance = 400;
+                
+                setTimeout(() => {
+                    if (this.state === 5) this.cs.init();
+                }, 2000); 
+                
+                this.updateUI();
+            }
+
+            updateUI() {
+                const hint = document.getElementById('gesture-hint');
+                if (this.state === 0) hint.style.opacity = 1;
+                else hint.style.opacity = 0;
+            }
+        }
+
+        class App {
+            constructor() {
+                this.clock = new THREE.Clock();
+                this.sceneManager = new SceneManager();
+                this.particleSystem = new ParticleSystem(this.sceneManager.scene);
+                this.celebrationSystem = new CelebrationSystem(this.sceneManager.scene);
+                
+                this.stateManager = new StateManager(this.particleSystem, this.celebrationSystem, this.sceneManager.controls);
+                
+                this.gestureManager = new GestureManager((gesture) => {
+                    this.stateManager.handleInput('gesture', gesture);
+                });
+
+                window.addEventListener('keydown', (e) => {
+                    if(e.key === 'Enter') {
+                        this.stateManager.handleInput('force');
+                        this.stateManager.initAudioOnInteraction();
+                    }
+                });
+                
+                // ======= 修改：拦截全屏按钮点击，同时在首次点击页面进入State 1时触发解锁轻音乐播放 =======
+                window.addEventListener('mousedown', (e) => {
+                    if (e.target.closest('#fullscreen-btn')) return; // 如果点击的是全屏按钮及其内部元素，则不触发场景切换
+                    this.stateManager.handleInput('force');
+                    this.stateManager.initAudioOnInteraction();
+                });
+                // ==========================================================
+
+                this.animate();
+            }
+
+            animate() {
+                requestAnimationFrame(this.animate.bind(this));
+                const dt = this.clock.getDelta();
+                const time = this.clock.getElapsedTime();
+
+                this.stateManager.checkTimeout();
+                this.particleSystem.update(dt, time);
+                this.celebrationSystem.update();
+                
+                this.sceneManager.render();
+            }
+        }
+
+        window.onload = () => {
+            window.app = new App();
+        };
+
+    </script>
+</body>
+</html>
